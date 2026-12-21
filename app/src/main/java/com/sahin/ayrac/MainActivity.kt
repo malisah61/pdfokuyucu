@@ -2,7 +2,10 @@ package com.sahin.ayrac
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -48,6 +51,7 @@ class MainActivity : Activity() {
     private var hazir = false
     private val bekleyen = mutableListOf<String>()
     private var surdur = false
+    private var kaydedilecek: File? = null
     private var sesTusu = false
     private var okuyor = false
     private var pay = JSONObject()
@@ -57,6 +61,7 @@ class MainActivity : Activity() {
     override fun onCreate(durum: Bundle?) {
         super.onCreate(durum)
         surdur = durum != null
+        kaydedilecek = durum?.getString("kaydedilecek")?.let { File(it) }
         seslendirici = Seslendirici(this) { gonder("ses", it) }
 
         kok = FrameLayout(this)
@@ -89,6 +94,16 @@ class MainActivity : Activity() {
         niyet(i)
     }
 
+    override fun onStop() {
+        super.onStop()
+        isci.execute { DevamWidget.yenile(applicationContext) }
+    }
+
+    override fun onSaveInstanceState(d: Bundle) {
+        super.onSaveInstanceState(d)
+        d.putString("kaydedilecek", kaydedilecek?.path)
+    }
+
     override fun onDestroy() {
         seslendirici.kapat()
         el.removeCallbacks(isikSondur)
@@ -102,6 +117,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun niyet(i: Intent?) {
         when (i?.action) {
+            DevamWidget.DEVAM -> gonder("devam", true)
             Intent.ACTION_VIEW -> i.data?.let { al(listOf(it), true) }
             Intent.ACTION_SEND -> (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.let { al(listOf(it), true) }
             Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { al(it, false) }
@@ -111,6 +127,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(istek: Int, sonuc: Int, veri: Intent?) {
         super.onActivityResult(istek, sonuc, veri)
+        if (istek == KAYDET) return kaydet(if (sonuc == RESULT_OK) veri?.data else null)
         if (istek != DOSYA_SEC || sonuc != RESULT_OK || veri == null) return
         val c = veri.clipData
         val liste = if (c != null) (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } else listOfNotNull(veri.data)
@@ -147,6 +164,46 @@ class MainActivity : Activity() {
                 gecici.delete()
             }
         }
+    }
+
+    // ---- PDF verme ----
+
+    private fun kaydet(u: Uri?) {
+        val d = kaydedilecek
+        kaydedilecek = null
+        if (u == null || d == null) return
+        isci.execute {
+            try {
+                (contentResolver.openOutputStream(u, "w") ?: throw IllegalStateException()).use { c -> d.inputStream().use { it.copyTo(c, 1 shl 16) } }
+                gonder("mesaj", "PDF kaydedildi.")
+            } catch (_: Exception) {
+                gonder("mesaj", "PDF kaydedilemedi. Başka bir klasör seçip tekrar dene.")
+            }
+        }
+    }
+
+    /** ne: "paylas" WhatsApp, Drive, e-posta gibi uygulamaları; "kaydet" klasör seçiciyi açar. */
+    @Suppress("DEPRECATION")
+    private fun ver(ne: String, tur: String, id: String, ad: String) {
+        val d = PdfSaglayici.dosya(this, tur, id)
+        if (d == null || !d.exists()) return gonder("mesaj", "Kitabın dosyası bulunamadı.")
+        if (ne == "kaydet") {
+            kaydedilecek = d
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, ad)
+            try {
+                startActivityForResult(i, KAYDET)
+            } catch (_: ActivityNotFoundException) {
+                gonder("mesaj", "Telefonda klasör seçici bulunamadı.")
+            }
+            return
+        }
+        baslat(Intent.createChooser(paylasNiyeti(tur, id, ad), "PDF’i paylaş"))
+    }
+
+    fun paylasNiyeti(tur: String, id: String, ad: String): Intent {
+        val u = PdfSaglayici.adres(tur, id, ad)
+        return Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_SUBJECT, ad.removeSuffix(".pdf"))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(ad, u) }
     }
 
     private fun adi(u: Uri): String {
@@ -331,6 +388,30 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun pdfVer(ne: String, id: String, ad: String) = runOnUiThread { ver(ne, "kitap", id, ad) }
+
+        @JavascriptInterface
+        fun notPdf(ne: String, id: String, ad: String, j: String) {
+            if (!KIMLIK.matches(id)) return
+            isci.execute {
+                try {
+                    NotPdf.yaz(JSONObject(j), PdfSaglayici.dosya(this@MainActivity, "not", id)!!)
+                    runOnUiThread { ver(ne, "not", id, ad) }
+                } catch (_: Exception) {
+                    gonder("mesaj", "Not PDF’i hazırlanamadı.")
+                }
+            }
+        }
+
+        /** Desteklenmiyorsa false döner; o zaman kullanıcı widget listesinden ekler. */
+        @JavascriptInterface
+        fun widgetEkle(): Boolean {
+            val m = getSystemService(AppWidgetManager::class.java) ?: return false
+            if (!m.isRequestPinAppWidgetSupported) return false
+            return m.requestPinAppWidget(ComponentName(this@MainActivity, DevamWidget::class.java), null, null)
+        }
+
+        @JavascriptInterface
         fun sozluk(k: String) = runOnUiThread {
             baslat(Intent(Intent.ACTION_VIEW, Uri.parse("https://sozluk.gov.tr/?ara=" + Uri.encode(k))))
         }
@@ -401,7 +482,8 @@ class MainActivity : Activity() {
     companion object {
         const val ADRES = "https://ayrac.local"
         private const val DOSYA_SEC = 7
-        private val KIMLIK = Regex("[0-9a-f]{40}")
+        private const val KAYDET = 8
+        val KIMLIK = Regex("[0-9a-f]{40}")
         private val ANAHTAR = Regex("[a-z0-9-]{1,64}")
         private const val YERLESIM = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }

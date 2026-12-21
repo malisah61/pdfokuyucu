@@ -37,5 +37,21 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".PdfSaglayici"
+            android:authorities="com.sahin.ayrac.pdf"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <receiver
+            android:name=".DevamWidget"
+            android:exported="false"
+            android:label="Okumaya devam et">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_devam" />
+        </receiver>
     </application>
 </manifest>

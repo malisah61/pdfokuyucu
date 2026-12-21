@@ -140,6 +140,7 @@ function kitapBilgi(k) {
     h('div', { class: 'ayar' }, h('label', {}, 'Ad'), ad), h('div', { class: 'ayar' }, h('label', {}, 'Yazar'), yazar),
     h('div', { class: 'ayar' }, h('label', {}, 'Bitirmek istediğin gün'), h('input', { class: 'kutu', type: 'date', min: gun(), value: k.hedefGun || '', 'aria-label': 'Bitirme günü', onchange: e => { k.hedefGun = e.target.value; kaydet(); planYaz(); } }), plan),
     h('button', { class: 'dolu', onclick: () => { tabakaKapat(); kitapAc(k); } }, 'Oku'),
+    h('button', { class: 'bosd', onclick: () => paylasAc(k) }, 'Paylaş ve kaydet'),
     h('button', { class: 'bosd', onclick: () => { k.bitti = !k.bitti; if (k.bitti) k.oran = 1; else k.oran = Math.min(.99, (k.yer.s - 1) / k.n); kaydet(); rafCiz(); tabakaKapat(); } }, k.bitti ? 'Bitmedi olarak işaretle' : 'Bitti olarak işaretle'),
     h('button', { class: 'bosd sil', onclick: e => {
       const b = e.currentTarget;
@@ -153,7 +154,33 @@ function gunlukAc() {
   const T = Object.values(gunler), top = T.reduce((a, g) => a + g.sn, 0), sy = T.reduce((a, g) => a + (g.s || 0), 0);
   const e = h('em', {}, ayar.hedef + ' dk');
   tabaka('Okuma günlüğü', h('div', {}, h('div', { class: 'olcu' }, [[`${seri} gün`, 'üst üste okudun'], [top > 30 ? sure(top) : '0 dk', 'toplam okuma'], [`${sy} sayfa`, 'okunan PDF sayfası'], [`${kitaplar.filter(k => k.bitti).length} kitap`, 'bitirdin']].map(([a, b]) => h('div', {}, h('strong', {}, a), h('span', {}, b)))),
-    h('div', { class: 'ayar' }, h('label', {}, 'Günlük hedef', e), h('input', { type: 'range', min: 5, max: 120, step: 5, value: ayar.hedef, 'aria-label': 'Günlük hedef', oninput: v => { ayar.hedef = +v.target.value; e.textContent = ayar.hedef + ' dk'; }, onchange: () => { ayarYaz(); rafCiz(); } }))));
+    h('div', { class: 'ayar' }, h('label', {}, 'Günlük hedef', e), h('input', { type: 'range', min: 5, max: 120, step: 5, value: ayar.hedef, 'aria-label': 'Günlük hedef', oninput: v => { ayar.hedef = +v.target.value; e.textContent = ayar.hedef + ' dk'; }, onchange: () => { ayarYaz(); rafCiz(); } })),
+    A && h('button', { class: 'bosd', onclick: () => { if (!A.widgetEkle()) bildir('Ana ekranda boş yere basılı tut, Widget’lar listesinden Ayraç’ı seç.'); } }, 'Ana ekrana widget ekle'),
+    A && h('p', { class: 'acikla' }, 'Son okuduğun kitabı ve bugünkü okumanı gösterir. Dokununca kaldığın yerden açılır.')));
+}
+
+// ---------- PDF paylaşma ve kaydetme ----------
+const dosyaAdi = t => (t.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Kitap') + '.pdf';
+async function pdfVer(ne, k) {
+  if (A) return A.pdfVer(ne, k.id, dosyaAdi(k.ad));
+  const { data } = await kaynak(pdfjs, k.id), u = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+  h('a', { href: u, download: dosyaAdi(k.ad) }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
+const notSirala = N => [...N].sort((a, b) => a.s - b.s || a.i - b.i || a.a - b.a);
+function paylasAc(k) {
+  const N = notSirala(oku('not-' + k.id, { isaret: [] }).isaret);
+  const notVer = ne => { tabakaKapat(); A.notPdf(ne, k.id, dosyaAdi(k.ad + ' - notlar'), JSON.stringify({ ad: k.ad, yazar: k.yazar, notlar: N.map(n => ({ t: n.t, not: n.not || '', s: n.s, renk: RENK[n.renk] })) })); };
+  if (O) cubuklar(false);
+  tabaka('Paylaş ve kaydet', h('div', {},
+    h('p', { class: 'acikla' }, `${k.ad}, ${(k.boyut / 1048576).toFixed(1).replace('.', ',')} MB`),
+    h('button', { class: 'dolu', onclick: () => { tabakaKapat(); pdfVer('paylas', k); } }, 'PDF’i paylaş'),
+    h('p', { class: 'acikla' }, 'WhatsApp, Drive, e-posta ya da telefonundaki başka bir uygulamaya gönderir.'),
+    h('button', { class: 'bosd', onclick: () => { tabakaKapat(); pdfVer('kaydet', k); } }, 'PDF’i başka yere kaydet'),
+    h('p', { class: 'acikla' }, 'Klasörü ve dosya adını sen seçersin.'),
+    N.length > 0 && h('div', { class: 'ayar' }, h('div', {}, `İşaretlerin ve notların (${N.length})`),
+      A && h('button', { class: 'bosd', onclick: () => notVer('paylas') }, 'Notları PDF olarak paylaş'),
+      A && h('button', { class: 'bosd', onclick: () => notVer('kaydet') }, 'Notları PDF olarak kaydet'),
+      h('button', { class: 'bosd', onclick: () => { tabakaKapat(); paylas(`${k.ad}${k.yazar ? ', ' + k.yazar : ''}\n\n` + N.map(n => `“${n.t}” (s. ${n.s})${n.not ? '\nNot: ' + n.not : ''}`).join('\n\n')); } }, 'Notları yazı olarak paylaş'))));
 }
 
 // ---------- Alttan açılan sayfa ----------
@@ -181,7 +208,7 @@ async function kitapAc(k) {
   o.konum = h('span', {}); o.kalan = h('span', {});
   o.modD = h('button', { onclick: modDegis });
   OKU.replaceChildren(alan, o.taban, o.kurdele,
-    h('div', { class: 'cubuk ust' }, dugme('geri', 'Rafa dön', kitapKapat), h('div', { class: 'ad' }, k.ad), dugme('ara', 'Kitapta ara', araAc), o.ayracD),
+    h('div', { class: 'cubuk ust' }, dugme('geri', 'Rafa dön', kitapKapat), h('div', { class: 'ad' }, k.ad), dugme('ara', 'Kitapta ara', araAc), dugme('paylas', 'Paylaş ve kaydet', () => paylasAc(k)), o.ayracD),
     h('div', { class: 'cubuk alt' }, h('div', { class: 'konum' }, o.konum, o.kalan, o.kaydirac),
       h('div', { class: 'araclar' }, h('button', { onclick: () => listeAc(0) }, simge('liste'), 'İçindekiler'), h('button', { onclick: gorunumAc }, simge('yazi'), 'Görünüm'), h('button', { onclick: sesBaslat }, simge('ses'), 'Dinle'), o.modD)));
   OKU.hidden = false; RAF.hidden = true; OKU.classList.add('gizli');
@@ -317,10 +344,10 @@ async function listeAc(no) {
     const L = [...o.not.ayrac].sort((a, b) => a.s - b.s || a.i - b.i);
     g.replaceChildren(...L.length ? L.map(a => h('div', { class: 'notsatir' }, h('button', { onclick: () => gt(a) }, h('span', {}, a.alinti || `Sayfa ${a.s}`), h('small', {}, `Sayfa ${a.s}`)), dugme('cop', 'Ayracı sil', () => { o.not.ayrac = o.not.ayrac.filter(x => x !== a); notYaz(); konumYaz(); listeAc(1); }))) : [h('p', { class: 'acikla' }, 'Ayraç koymak için okurken ekranın ortasına, sonra sağ üstteki ayraca dokun.')]);
   } else {
-    const L = [...o.not.isaret].sort((a, b) => a.s - b.s || a.i - b.i || a.a - b.a);
+    const L = notSirala(o.not.isaret);
     if (!L.length) return g.replaceChildren(h('p', { class: 'acikla' }, 'Kitap modunda bir cümleye basılı tut, renk seç ya da not yaz. Hepsi burada toplanır.'));
     g.replaceChildren(...L.map(n => h('div', { class: 'notsatir' }, h('button', { onclick: () => gt({ s: n.s, i: n.i, o: n.a }) }, h('q', { style: `--c:${RENK[n.renk]}` }, n.t), n.not && h('p', {}, n.not), h('small', {}, `Sayfa ${n.s}`)), dugme('cop', 'Notu sil', () => { notSil(n.id); listeAc(2); }))),
-      h('button', { class: 'bosd', onclick: () => paylas(`${o.k.ad}${o.k.yazar ? ', ' + o.k.yazar : ''}\n\n` + L.map(n => `“${n.t}” (s. ${n.s})${n.not ? '\nNot: ' + n.not : ''}`).join('\n\n')) }, 'Notları dışarı aktar'));
+      h('button', { class: 'bosd', onclick: () => paylasAc(o.k) }, 'Notları paylaş ya da kaydet'));
   }
 }
 async function icindekiler(doc) {
@@ -455,6 +482,9 @@ window.KabukGeri = () => { // Android geri tuşu: true dönerse uygulama kapanma
 dinle('pay', v => { const s = document.documentElement.style; s.setProperty('--ust-pay', v.ust + 'px'); s.setProperty('--alt-pay', v.alt + 'px'); s.setProperty('--centik', v.centik + 'px'); });
 // Uygulama arka planda kapatıldıysa ya da tema değiştiyse açık kitaba dön
 dinle('surdur', () => { const k = kitaplar.find(x => x.id === oku('acik', '')); if (k && !O) kitapAc(k); });
+
+// Ana ekrandaki widget'a dokunuldu
+dinle('devam', () => { const k = kitaplar.filter(x => x.son && !x.bitti).sort((a, b) => b.son - a.son)[0]; tabakaKapat(); if (k && O?.k !== k) kitapAc(k); });
 
 rafCiz(); kabukUygula();
 if (A) A.hazir();

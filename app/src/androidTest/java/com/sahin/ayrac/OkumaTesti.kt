@@ -78,6 +78,32 @@ class OkumaTesti {
             assertTrue(s.js("document.querySelector('.devam .ad').textContent").contains("Mektup"))
             resim("4-raf")
             olc(s, "raf")
+
+            // Paylaşılan PDF, başka uygulamanın okuyacağı adresten bire bir aynı gelmeli
+            val id = s.js("JSON.parse(AndroidKabuk.oku('kitaplar'))[0].id").trim('"')
+            val c = arac.targetContext
+            val u = PdfSaglayici.adres("kitap", id, "Mektup.pdf")
+            assertTrue(c.contentResolver.openInputStream(u)!!.use { it.readBytes() }.contentEquals(d.readBytes()))
+            c.contentResolver.query(u, null, null, null, null)!!.use { assertTrue(it.moveToFirst()); assertEquals("Mektup.pdf", it.getString(0)) }
+            s.onActivity { a -> assertEquals("application/pdf", a.paylasNiyeti("kitap", id, "Mektup.pdf").type) }
+
+            // Notlardan PDF: geçerli ve birden çok sayfalı
+            val n = org.json.JSONArray()
+            repeat(40) { n.put(org.json.JSONObject().put("t", "Sabah vapuru iskeleye yanaştığında deniz hâlâ uykuluydu. ".repeat(4)).put("not", "Şu ığüöç").put("s", it + 1).put("renk", "#ffcd3c")) }
+            val np = File(c.cacheDir, "not/$id.pdf")
+            NotPdf.yaz(org.json.JSONObject().put("ad", "Üç Yıl Önceki Mektup").put("yazar", "Deneme").put("notlar", n), np)
+            android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(np, android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { assertTrue(it.pageCount > 2) }
+
+            // Widget gerçek kitap verisiyle çizilebilmeli
+            s.onActivity { a ->
+                val w = DevamWidget.gorunum(a).apply(a, android.widget.FrameLayout(a))
+                assertTrue(w.findViewById<android.widget.TextView>(R.id.ad).text.contains("Mektup"))
+                assertTrue(w.findViewById<android.widget.TextView>(R.id.yer).text.toString().endsWith("/ 24"))
+                assertTrue(w.findViewById<android.widget.ImageView>(R.id.kapak).drawable is android.graphics.drawable.BitmapDrawable)
+            }
+            // Widget'a dokununca kitap açılmalı
+            c.startActivity(Intent(c, MainActivity::class.java).setAction(DevamWidget.DEVAM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            s.bekle("widgettan-acma", "!document.getElementById('oku').hidden && document.querySelector('.sayfa canvas, .akis p')")
         }
     }
 }
