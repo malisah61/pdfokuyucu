@@ -44,6 +44,15 @@ class OkumaTesti {
         File(arac.targetContext.getExternalFilesDir(null), "$ad.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
+    /** Yerleşim ölçülerini günlüğe yazar (çentik, çubuk payı, taşma denetimi). */
+    private fun olc(s: ActivityScenario<MainActivity>, ad: String) {
+        val r = s.js(
+            "(()=>{const k=q=>{const e=document.querySelector(q);if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)};" +
+                "return JSON.stringify({ekran:[innerWidth,innerHeight],pay:document.documentElement.getAttribute('style'),pencere:k('.pencere'),taban:k('.taban'),baslik:k('.kapaklik h1'),ekle:k('.ekle'),yazi:getComputedStyle(document.body).fontFamily,surum:navigator.userAgent.match(/Chrome.[0-9]+/)[0]})})()"
+        )
+        android.util.Log.i("AyracOlcu", "$ad $r")
+    }
+
     @Test
     fun kitapEkleOkuSurdur() {
         val d = File(arac.targetContext.cacheDir, "deneme.pdf")
@@ -52,9 +61,12 @@ class OkumaTesti {
         ActivityScenario.launch<MainActivity>(i).use { s ->
             s.bekle("yazi", "document.querySelectorAll('.akis p').length > 3")
             resim("1-acilis")
+            olc(s, "acilis")
             repeat(6) { s.js("window.Kabuk('tus',1)"); SystemClock.sleep(500) }
             s.bekle("ilerleme", "parseInt(document.querySelector('.taban').textContent) >= 3")
             resim("2-okuma")
+            olc(s, "okuma")
+            assertEquals("false", s.js("JSON.parse(AndroidKabuk.oku('kitaplar'))[0].bitti === true"))
             val yer = s.js("document.querySelector('.taban').textContent")
             s.recreate()
             s.bekle("surdurme", "document.querySelector('.taban') && document.querySelector('.taban').textContent === $yer")
@@ -65,6 +77,7 @@ class OkumaTesti {
             s.bekle("raf", "document.querySelector('.devam .ad')")
             assertTrue(s.js("document.querySelector('.devam .ad').textContent").contains("Mektup"))
             resim("4-raf")
+            olc(s, "raf")
         }
     }
 }

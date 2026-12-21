@@ -55,6 +55,9 @@ export class KitapModu {
   git(yer) { return this.sira = this.sira.then(() => this.#git(yer)).catch(e => console.error(e)); }
   async #git({ s, i, o = 0 }) {
     if (!this.canli) return;
+    // Android ekran ölçüsünü geç verebilir; ölçü gelmeden dizmeye başlama
+    while (this.canli && !(this.gen > 80 && this.pencere.clientHeight > 80)) await new Promise(r => setTimeout(r, 40));
+    if (!this.canli) return;
     const basa = i === undefined; i ??= 0; // yalnızca sayfa verildiyse hedef ekranın en üstüne gelir
     let e = this.#bul(s, i);
     if (!e) {
@@ -124,7 +127,7 @@ export class KitapModu {
   }
   #bildir() {
     const y = this.sonYer = this.yer();
-    const bitti = this.son >= this.metin.n && this.k >= this.sayisi - 1;
+    const bitti = !!this.cevirdi && this.son >= this.metin.n && this.k >= this.sayisi - 1;
     this.yerDegisti(y, bitti);
   }
 
@@ -140,7 +143,7 @@ export class KitapModu {
       if (y > 0) {
         if (this.k >= this.sayisi - 1 && this.son < this.metin.n) await this.#ekle();
         if (this.k >= this.sayisi - 1) return this.#kaydir();
-        this.k++;
+        this.k++; this.cevirdi = true;
       } else {
         if (this.k === 0) {
           if (this.bas <= 1) return this.#kaydir();

@@ -71,16 +71,18 @@ export class SayfaModu {
     return this.S[a];
   }
   #bildir() {
-    if (!this.canli || !this.S.length) return;
+    if (!this.canli || !this.S.length || this.kap.clientHeight < 80) return;
     const e = this.#simdiki(), k = this.kap;
     const oran = Math.max(0, Math.min(.999, (k.scrollTop - e.offsetTop) / e.offsetHeight));
-    this.yerDegisti({ s: +e.dataset.p, i: 0, o: 0, oran, alinti: '' }, k.scrollTop + k.clientHeight >= k.scrollHeight - 30);
+    this.yerDegisti({ s: +e.dataset.p, i: 0, o: 0, oran, alinti: '' }, !!this.cevirdi && k.scrollTop + k.clientHeight >= k.scrollHeight - 30);
   }
   async git({ s, oran = 0 }) {
-    await this.hazir; const e = this.S[s - 1]; if (!e) return;
+    await this.hazir;
+    while (this.canli && this.kap.clientHeight < 80) await new Promise(r => setTimeout(r, 40));
+    const e = this.S[s - 1]; if (!e) return;
     this.kap.scrollTop = e.offsetTop + oran * e.offsetHeight; this.#bildir();
   }
-  async cevir(y) { await this.hazir; this.kap.scrollBy({ top: y * this.kap.clientHeight * .88, behavior: 'smooth' }); }
+  async cevir(y) { await this.hazir; this.cevirdi = true; this.kap.scrollBy({ top: y * this.kap.clientHeight * .88, behavior: 'smooth' }); }
   #zoom(z, cx, cy) {
     z = Math.max(1, Math.min(5, z)); const k = this.kap, o = z / this.z;
     if (Math.abs(o - 1) < .001) return;
@@ -93,7 +95,7 @@ export class SayfaModu {
     const olc = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
     K.addEventListener('touchstart', e => { if (e.touches.length === 2) u = olc(e.touches); }, { passive: true });
     K.addEventListener('touchmove', e => {
-      if (e.touches.length !== 2 || !u) return; e.preventDefault();
+      this.cevirdi = true; if (e.touches.length !== 2 || !u) return; e.preventDefault();
       const d = olc(e.touches), r = K.getBoundingClientRect();
       this.#zoom(this.z * d / u, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
       u = d;

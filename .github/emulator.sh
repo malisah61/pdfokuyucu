@@ -8,5 +8,5 @@ adb shell am instrument -w com.sahin.ayrac.test/androidx.test.runner.AndroidJUni
 mkdir -p ekran
 adb pull /sdcard/Android/data/com.sahin.ayrac/files/. ekran/ || true
 adb logcat -d | grep -iE "chromium|ayrac" | tail -80 > ekran/gunluk.txt || true
-cat ekran/gunluk.txt | tail -40
+adb logcat -d | grep -E 'AyracOlcu|CONSOLE' || true
 grep -q "OK (" sonuc.txt
