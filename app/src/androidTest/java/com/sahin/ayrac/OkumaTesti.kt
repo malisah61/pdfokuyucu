@@ -63,6 +63,10 @@ class OkumaTesti {
         val i = Intent(arac.targetContext, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(d))
         ActivityScenario.launch<MainActivity>(i).use { s ->
             s.bekle("yazi", "document.querySelectorAll('.akis p').length > 3")
+            // İlk açılışta plan sorulur: 7 gün, sayfa hedefi
+            s.bekle("plan-sorusu", "document.querySelector('.plan')", 20)
+            s.js("[...document.querySelectorAll('.plan .secenek button')].find(b => b.textContent === '7').click(); document.querySelector('.plan .dolu').click()")
+            s.bekle("plan-kaydi", "JSON.parse(AndroidKabuk.oku('kitaplar'))[0].plan.bugun.hedef === 4 && document.getElementById('ortu').hidden", 10)
             resim("1-acilis")
             olc(s, "acilis")
             repeat(6) { s.js("window.Kabuk('tus',1)"); SystemClock.sleep(500) }
@@ -112,6 +116,8 @@ class OkumaTesti {
                 val w = DevamWidget.gorunum(a).apply(a, android.widget.FrameLayout(a))
                 assertTrue(w.findViewById<android.widget.TextView>(R.id.ad).text.contains("Mektup"))
                 assertTrue(w.findViewById<android.widget.TextView>(R.id.yer).text.toString().endsWith("/ 24"))
+                val bugun = w.findViewById<android.widget.TextView>(R.id.bugun).text.toString()
+                assertTrue(bugun, bugun.contains("/ 4 sayfa") || bugun == "Bugünkü hedef tamam")
                 assertTrue(w.findViewById<android.widget.ImageView>(R.id.kapak).drawable is android.graphics.drawable.BitmapDrawable)
             }
             // Widget'a dokununca kitap açılmalı

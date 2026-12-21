@@ -15,8 +15,12 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -39,6 +43,30 @@ class DevamWidget : AppWidgetProvider() {
             null
         }
 
+        /** Uygulamadaki planBugun ile aynı hesap; yeni günde hedefi uygulama açılmadan yeniler. */
+        private fun planYazisi(k: JSONObject, p: JSONObject, gun: String): String? {
+            val kalanGun = try {
+                ChronoUnit.DAYS.between(LocalDate.parse(gun), LocalDate.parse(p.optString("bit"))).toInt() + 1
+            } catch (_: Exception) {
+                return null
+            }
+            if (kalanGun < 1) return "Plan süresi doldu"
+            val dakika = p.optString("tur") == "dakika"
+            val okunan = k.optDouble("oran", 0.0) * k.optInt("n")
+            val b = p.optJSONObject("bugun")
+            var hedef: Int
+            var yapilan = 0
+            if (b != null && b.optString("g") == gun) {
+                hedef = b.optInt("hedef")
+                val y = if (dakika) (k.optDouble("sure", 0.0) - b.optDouble("basSn", 0.0)) / 60 else okunan - b.optDouble("bas", 0.0)
+                yapilan = max(0, floor(y + 1e-6).toInt())
+            } else {
+                hedef = ceil(max(1.0, ceil(k.optInt("n") - okunan - 1e-6)) / kalanGun).toInt()
+                if (dakika) hedef = max(1, ceil(hedef * p.optDouble("sn", 100.0) / 60).toInt())
+            }
+            return if (yapilan >= hedef) "Bugünkü hedef tamam" else "Bugün $yapilan / $hedef ${if (dakika) "dk" else "sayfa"}"
+        }
+
         fun gorunum(c: Context): RemoteViews {
             val v = RemoteViews(c.packageName, R.layout.widget_devam)
             val raf = veri(c, "kitaplar") as? JSONArray ?: JSONArray()
@@ -49,6 +77,8 @@ class DevamWidget : AppWidgetProvider() {
             val dk = (((veri(c, "gunler") as? JSONObject)?.optJSONObject(gun)?.optDouble("sn", 0.0) ?: 0.0) / 60).roundToInt()
             val hedef = (veri(c, "ayar") as? JSONObject)?.optInt("hedef", 20) ?: 20
             v.setTextViewText(R.id.bugun, "Bugün $dk / $hedef dk")
+
+            k?.optJSONObject("plan")?.let { p -> planYazisi(k, p, gun)?.let { v.setTextViewText(R.id.bugun, it) } }
 
             if (k == null) {
                 v.setTextViewText(R.id.ad, if (raf.length() == 0) "PDF kitabını ekle" else "Yeni bir kitap seç")

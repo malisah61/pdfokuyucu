@@ -13,7 +13,8 @@ Telefonda PDF kitap okumak için Android uygulaması. Reklamsız, üyeliksiz, in
 - PDF’i WhatsApp, Drive ve diğer uygulamalara gönderme, istediğin klasöre kaydetme; notları PDF yapma.
 - Ana ekran widget’ı: son kitap, ilerleme ve bugünkü okuma; dokununca kaldığın yer açılır.
 - Telefonun Türkçe sesiyle sesli okuma, ses tuşlarıyla sayfa çevirme.
-- Kaldığın yer, okuma günlüğü, kalan süre tahmini, bitirme günü planı.
+- Kaldığın yer, okuma günlüğü, kalan süre tahmini.
+- Okuma planı: kitabı ilk açışta kaç günde bitirmek istediğini ve hedefin sayfa mı dakika mı olacağını sorar, günlük hedefi hesaplar.
 
 ## Bilinen sınırlar
 

@@ -85,24 +85,94 @@ function kalan(k) { // okuma hızına göre kalan süre (sn); az veri varsa null
   if (!k.okunan || k.okunan < 4 || k.sure < 120) return null;
   return k.sure / k.okunan * k.n * (1 - k.oran);
 }
+// ---------- Okuma planı ----------
+// k.plan = { bit: 'YYYY-AA-GG', tur: 'sayfa' | 'dakika', bugun: { g, hedef, bas, basSn, ok } }
+// Günlük hedef her sabah kalan sayfaya ve güne göre yeniden hesaplanır; okunmayan gün kalanlara dağılır.
+const tarih = g => { const [y, a, d] = g.split('-').map(Number); return new Date(y, a - 1, d); };
+const gunEkle = n => { const d = new Date(); d.setDate(d.getDate() + n); return gun(d); };
+const gunKaldi = bit => Math.round((tarih(bit) - tarih(gun())) / 864e5) + 1; // bugün dahil
+const kalanSayfa = k => Math.max(1, Math.ceil(k.n * (1 - k.oran) - 1e-6));
+function sayfaSn(k) { // bir sayfa kaç saniye: önce bu kitap, sonra diğerleri, hiç veri yoksa 100
+  if (k.okunan >= 4 && k.sure >= 120) return Math.min(900, Math.max(10, k.sure / k.okunan));
+  const T = kitaplar.reduce((a, x) => x.okunan >= 4 ? [a[0] + x.sure, a[1] + x.okunan] : a, [0, 0]);
+  return T[1] >= 10 ? Math.min(900, Math.max(10, T[0] / T[1])) : 100;
+}
+const birim = p => p.tur === 'dakika' ? 'dk' : 'sayfa';
+function planBugun(k) {
+  const p = k.plan; if (!p || k.bitti) return null;
+  const kl = gunKaldi(p.bit); if (kl < 1) return { gecti: true };
+  if (p.bugun?.g !== gun()) {
+    const s = Math.ceil(kalanSayfa(k) / kl);
+    p.sn = sayfaSn(k);
+    p.bugun = { g: gun(), hedef: p.tur === 'dakika' ? Math.max(1, Math.ceil(s * p.sn / 60)) : s, bas: k.oran * k.n, basSn: k.sure };
+    kaydet();
+  }
+  const b = p.bugun, yap = Math.max(0, Math.floor((p.tur === 'dakika' ? (k.sure - b.basSn) / 60 : k.oran * k.n - b.bas) + 1e-6));
+  return { hedef: b.hedef, yap, kl, metin: `${yap} / ${b.hedef} ${birim(p)}` };
+}
+function planDenetle(k) {
+  const b = planBugun(k); if (!b || b.gecti || k.plan.bugun.ok || b.yap < b.hedef) return;
+  k.plan.bugun.ok = 1; (gunler[gun()] ||= { sn: 0, s: 0 }).ok = 1; yaz('gunler', gunler); kaydet();
+  bildir('Bugünkü hedefin tamam. Eline sağlık!');
+}
+function planSor(k, gecti) {
+  const kl = kalanSayfa(k), sn = sayfaSn(k), enCok = Math.max(1, Math.min(730, kl)), sin = g => Math.max(1, Math.min(enCok, Math.round(g) || 1));
+  const eski = k.plan;
+  let gn = sin(eski && !gecti ? gunKaldi(eski.bit) : [7, 14, 21, 30].find(g => kl / g <= 20) || Math.ceil(kl / 20)), tur = eski?.tur || 'sayfa', karar = false;
+  const sayfa = () => Math.ceil(kl / gn), dk = () => Math.max(1, Math.ceil(sayfa() * sn / 60));
+  const gunG = h('input', { class: 'kutu', type: 'number', inputmode: 'numeric', min: 1, max: enCok, 'aria-label': 'Kaç günde', onchange: e => { gn = sin(+e.target.value); yazdir(); } });
+  const hazirlar = [7, 14, 21, 30, 60].filter(g => g <= enCok).map(g => h('button', { onclick: () => { gn = g; yazdir(); } }, String(g)));
+  const turlar = [['sayfa', 'Sayfa'], ['dakika', 'Dakika']].map(([v, m]) => h('button', { onclick: () => { tur = v; yazdir(); } }, m));
+  const buyuk = h('strong', {}), alt = h('p', { class: 'acikla' });
+  // Günlük miktarı değiştirince gün sayısı ona göre değişir
+  const oyna = y => {
+    if (tur === 'sayfa') { const x = Math.max(1, sayfa() + y); let g = sin(Math.ceil(kl / x)); if (g === gn) g = sin(gn - y); gn = g; }
+    else { const x = Math.max(1, dk() + y * 5); let g = sin(Math.ceil(kl * sn / 60 / x)); if (g === gn) g = sin(gn - y); gn = g; }
+    yazdir();
+  };
+  const yazdir = () => {
+    gunG.value = gn;
+    hazirlar.forEach(b => b.setAttribute('aria-pressed', String(+b.textContent === gn)));
+    turlar.forEach((b, i) => b.setAttribute('aria-pressed', String((i ? 'dakika' : 'sayfa') === tur)));
+    buyuk.textContent = tur === 'sayfa' ? `${sayfa()} sayfa` : `${dk()} dk`;
+    const son = tarih(gunEkle(gn - 1)).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
+    alt.textContent = `Her gün ${tur === 'sayfa' ? `yaklaşık ${sure(sayfa() * sn)} sürer` : `yaklaşık ${sayfa()} sayfa eder`}. Kitap ${son} günü biter.`;
+  };
+  yazdir();
+  tabaka(gecti ? 'Plan süresi doldu' : 'Okuma planı', h('div', { class: 'plan' },
+    h('p', { class: 'acikla' }, gecti ? `${kl} sayfa kaldı. Yeni bir süre seçelim mi?` : `${k.ad}, ${k.oran > 0 ? 'kalan ' : ''}${kl} sayfa`),
+    h('div', { class: 'ayar' }, h('div', {}, 'Kaç günde bitirmek istiyorsun?'), h('div', { class: 'secenek' }, hazirlar), h('div', { class: 'gunsatir' }, gunG, h('span', {}, 'gün'))),
+    h('div', { class: 'ayar' }, h('div', {}, 'Günlük hedefin ne olsun?'), h('div', { class: 'secenek' }, turlar)),
+    h('div', { class: 'hedefkutu' }, h('button', { 'aria-label': 'Hedefi azalt', onclick: () => oyna(-1) }, '−'), h('div', {}, buyuk, h('span', {}, 'her gün')), h('button', { 'aria-label': 'Hedefi artır', onclick: () => oyna(1) }, '+')),
+    alt,
+    h('button', { class: 'dolu', onclick: () => {
+      gn = sin(+gunG.value); karar = true; k.plan = { bit: gunEkle(gn - 1), tur }; kaydet(); tabakaKapat(); const b = planBugun(k);
+      bildir(`Bugünkü hedefin ${b.hedef} ${birim(k.plan)}.`); if (O) { if (O.yer) konumYaz(); } else rafCiz();
+    } }, 'Planı başlat'),
+    h('button', { class: 'bosd', onclick: () => { karar = true; k.plan = null; kaydet(); tabakaKapat(); if (O) { if (O.yer) konumYaz(); } else rafCiz(); } }, 'Plansız oku')),
+    { kapaninca: () => { if (!karar && (k.plan === undefined || gecti)) { k.plan = null; kaydet(); if (O?.yer) konumYaz(); } } });
+}
+// Eski sürümdeki bitirme tarihi plana dönüşür
+for (const k of kitaplar) if (k.hedefGun) { k.plan ??= { bit: k.hedefGun, tur: 'sayfa' }; delete k.hedefGun; }
+
 function rafCiz() {
   const bugun = gun(), son = [...kitaplar].filter(k => k.son && !k.bitti).sort((a, b) => b.son - a.son)[0];
   const ust = h('div', { class: 'kapaklik' }, h('header', {}, h('h1', {}, 'Ayraç'), dugme('grafik', 'Okuma günlüğü', gunlukAc)));
   if (son) {
-    const kl = kalan(son);
+    const kl = kalan(son), pb = planBugun(son);
     ust.append(h('button', { class: 'devam', onclick: () => kitapAc(son) }, kapakEl(son), h('div', {},
-      h('div', { class: 'ad' }, son.ad), h('div', { class: 'alt' }, `Sayfa ${son.yer.s} / ${son.n}`), kl && h('div', { class: 'alt' }, `Bitmesine ${sure(kl)}`), h('span', { class: 'git' }, 'Okumaya devam et'))));
+      h('div', { class: 'ad' }, son.ad), h('div', { class: 'alt' }, `Sayfa ${son.yer.s} / ${son.n}`), pb && !pb.gecti ? h('div', { class: 'alt' }, pb.kl === 1 ? 'Planın son günü' : `Planda ${pb.kl} gün kaldı`) : kl && h('div', { class: 'alt' }, `Bitmesine ${sure(kl)}`), h('span', { class: 'git' }, 'Okumaya devam et'))));
   } else if (!kitaplar.length) {
     ust.append(h('div', { class: 'bosraf' }, h('p', {}, 'Telefonundaki PDF kitapları ekle, yazısı ekranına göre yeniden dizilsin.'),
       h('div', {}, 'İnternet kullanmaz, reklam göstermez. Kitapların telefonunda kalır.')));
   }
   const P = [ust];
   if (kitaplar.length) {
-    const sn = gunler[bugun]?.sn || 0, G = [];
-    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); G.push(gunler[gun(d)]?.sn || 0); }
-    const en = Math.max(ayar.hedef * 60, ...G);
-    P.push(h('button', { class: 'gunluk', onclick: gunlukAc, 'aria-label': 'Okuma günlüğü' }, h('div', {}, h('strong', {}, sn < 30 ? '0 dk' : sure(sn)), h('span', {}, `bugün, hedef ${ayar.hedef} dk`)),
-      h('div', { class: 'gunler' }, G.map(x => h('b', { class: x >= ayar.hedef * 60 ? 'tamam' : x > 30 ? 'az' : '', style: `--y:${x / en}` })))));
+    const sn = gunler[bugun]?.sn || 0, G = [], pb = son && planBugun(son), planli = pb && !pb.gecti;
+    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); G.push(gunler[gun(d)] || { sn: 0 }); }
+    const en = Math.max(ayar.hedef * 60, ...G.map(x => x.sn));
+    P.push(h('button', { class: 'gunluk', onclick: gunlukAc, 'aria-label': 'Okuma günlüğü' }, h('div', {}, h('strong', {}, planli ? pb.metin : sn < 30 ? '0 dk' : sure(sn)), h('span', {}, !planli ? `bugün, hedef ${ayar.hedef} dk` : pb.yap >= pb.hedef ? 'bugünkü hedef tamam' : 'bugünkü hedefin')),
+      h('div', { class: 'gunler' }, G.map(x => h('b', { class: x.ok || !planli && x.sn >= ayar.hedef * 60 ? 'tamam' : x.sn > 30 ? 'az' : '', style: `--y:${x.sn / en}` })))));
     P.push(h('div', { class: 'suz' }, [['hepsi', 'Tümü'], ['okunuyor', 'Okunan'], ['bitti', 'Biten']].map(([a, b]) => h('button', { 'aria-pressed': String(suzgec === a), onclick: () => { suzgec = a; rafCiz(); } }, b)),
       dugme('ara', 'Rafta ara', () => { arama = arama === null ? '' : null; rafCiz(); RAF.querySelector('.ara')?.focus(); })));
     const izgara = h('div', { class: 'kitaplar' });
@@ -127,18 +197,12 @@ function kitapEl(k) {
 function kitapBilgi(k) {
   const ad = h('input', { class: 'kutu', value: k.ad, 'aria-label': 'Kitap adı', onchange: e => { k.ad = e.target.value.trim() || k.ad; kaydet(); rafCiz(); } });
   const yazar = h('input', { class: 'kutu', value: k.yazar, placeholder: 'Yazar', 'aria-label': 'Yazar', onchange: e => { k.yazar = e.target.value.trim(); kaydet(); rafCiz(); } });
-  const plan = h('p', { class: 'acikla' });
-  const planYaz = () => {
-    if (!k.hedefGun) { plan.textContent = 'Tarih seç, günde kaç sayfa okuman gerektiğini hesaplayayım.'; return; }
-    const [y, a, g] = k.hedefGun.split('-').map(Number), b = new Date(); b.setHours(0, 0, 0, 0);
-    const gn = Math.round((new Date(y, a - 1, g) - b) / 864e5) + 1, kl = Math.ceil(k.n * (1 - k.oran));
-    plan.textContent = gn < 1 ? 'Bu tarih geçti, yeni bir tarih seç.' : `Günde ${Math.ceil(kl / gn)} sayfa: ${kl} sayfa kaldı, ${gn} gün var. Okuduğun kadar kendini günceller.`;
-  };
-  planYaz();
+  const pb = planBugun(k);
   tabaka('Kitap bilgisi', h('div', {},
     h('div', { class: 'olcu' }, h('div', {}, h('strong', {}, yuzde(k)), h('span', {}, `${k.n} sayfa, ${(k.boyut / 1048576).toFixed(1).replace('.', ',')} MB`)), h('div', {}, h('strong', {}, k.sure > 30 ? sure(k.sure) : '0 dk'), h('span', {}, 'okuma süresi'))),
     h('div', { class: 'ayar' }, h('label', {}, 'Ad'), ad), h('div', { class: 'ayar' }, h('label', {}, 'Yazar'), yazar),
-    h('div', { class: 'ayar' }, h('label', {}, 'Bitirmek istediğin gün'), h('input', { class: 'kutu', type: 'date', min: gun(), value: k.hedefGun || '', 'aria-label': 'Bitirme günü', onchange: e => { k.hedefGun = e.target.value; kaydet(); planYaz(); } }), plan),
+    !k.bitti && h('div', { class: 'ayar' }, h('div', {}, 'Okuma planı'), h('p', { class: 'acikla' }, !pb ? 'Bu kitap için plan yok.' : pb.gecti ? 'Plan süresi doldu.' : `Bugün ${pb.metin}. ${pb.kl === 1 ? 'Bugün son gün.' : `${pb.kl} gün kaldı.`} Okumadığın gün olursa hedef kalan günlere dağılır.`),
+      h('button', { class: 'bosd', style: 'margin-top:4px', onclick: () => planSor(k, pb?.gecti) }, pb ? 'Planı değiştir' : 'Plan yap')),
     h('button', { class: 'dolu', onclick: () => { tabakaKapat(); kitapAc(k); } }, 'Oku'),
     h('button', { class: 'bosd', onclick: () => paylasAc(k) }, 'Paylaş ve kaydet'),
     h('button', { class: 'bosd', onclick: () => { k.bitti = !k.bitti; if (k.bitti) k.oran = 1; else k.oran = Math.min(.99, (k.yer.s - 1) / k.n); kaydet(); rafCiz(); tabakaKapat(); } }, k.bitti ? 'Bitmedi olarak işaretle' : 'Bitti olarak işaretle'),
@@ -152,9 +216,10 @@ function gunlukAc() {
   let seri = 0; const d = new Date(); if ((gunler[gun(d)]?.sn || 0) < 60) d.setDate(d.getDate() - 1);
   while ((gunler[gun(d)]?.sn || 0) >= 60) { seri++; d.setDate(d.getDate() - 1); }
   const T = Object.values(gunler), top = T.reduce((a, g) => a + g.sn, 0), sy = T.reduce((a, g) => a + (g.s || 0), 0);
-  const e = h('em', {}, ayar.hedef + ' dk');
+  const e = h('em', {}, ayar.hedef + ' dk'), son = kitaplar.filter(k => k.son && !k.bitti).sort((a, b) => b.son - a.son)[0], pb = son && planBugun(son);
   tabaka('Okuma günlüğü', h('div', {}, h('div', { class: 'olcu' }, [[`${seri} gün`, 'üst üste okudun'], [top > 30 ? sure(top) : '0 dk', 'toplam okuma'], [`${sy} sayfa`, 'okunan PDF sayfası'], [`${kitaplar.filter(k => k.bitti).length} kitap`, 'bitirdin']].map(([a, b]) => h('div', {}, h('strong', {}, a), h('span', {}, b)))),
-    h('div', { class: 'ayar' }, h('label', {}, 'Günlük hedef', e), h('input', { type: 'range', min: 5, max: 120, step: 5, value: ayar.hedef, 'aria-label': 'Günlük hedef', oninput: v => { ayar.hedef = +v.target.value; e.textContent = ayar.hedef + ' dk'; }, onchange: () => { ayarYaz(); rafCiz(); } })),
+    son && h('div', { class: 'ayar' }, h('div', {}, 'Okuma planı'), h('p', { class: 'acikla' }, `${son.ad}: ${!pb ? 'plan yok' : pb.gecti ? 'plan süresi doldu' : `bugün ${pb.metin}, ${pb.kl} gün kaldı`}`), h('button', { class: 'bosd', style: 'margin-top:4px', onclick: () => planSor(son, pb?.gecti) }, pb ? 'Planı değiştir' : 'Plan yap')),
+    h('div', { class: 'ayar' }, h('label', {}, 'Plansız günlerde hedef', e), h('input', { type: 'range', min: 5, max: 120, step: 5, value: ayar.hedef, 'aria-label': 'Günlük hedef', oninput: v => { ayar.hedef = +v.target.value; e.textContent = ayar.hedef + ' dk'; }, onchange: () => { ayarYaz(); rafCiz(); } })),
     A && h('button', { class: 'bosd', onclick: () => { if (!A.widgetEkle()) bildir('Ana ekranda boş yere basılı tut, Widget’lar listesinden Ayraç’ı seç.'); } }, 'Ana ekrana widget ekle'),
     A && h('p', { class: 'acikla' }, 'Son okuduğun kitabı ve bugünkü okumanı gösterir. Dokununca kaldığın yerden açılır.')));
 }
@@ -228,6 +293,10 @@ async function kitapAc(k) {
     k.kirp ??= !k.resimli; k.renk ??= !k.resimli;
     k.son = Date.now(); kaydet(); yaz('acik', k.id);
     await modKur(k.yer);
+    if (O !== o) return;
+    // İlk açılışta plan sorulur; "Plansız oku" denirse bir daha sorulmaz
+    const pb = planBugun(k);
+    if (!k.bitti && k.n >= 8 && (k.plan === undefined || pb?.gecti)) return planSor(k, !!pb?.gecti);
     if (!ayar.ipucu) { ayar.ipucu = 1; ayarYaz(); cubuklar(true); bildir('Sayfayı kenarlara dokunarak çevir. Menü için ortaya dokun.'); }
   } catch (e) {
     if (O !== o) return;
@@ -263,11 +332,11 @@ function yerDegisti(y, bitti) {
   if (bitti && !k.bitti && k.n > 1) { k.bitti = true; k.oran = 1; bildir('Kitap bitti. Eline sağlık!'); }
   else if (!k.bitti) k.oran = Math.min(.99, (y.s - 1 + (y.oran || 0)) / k.n);
   clearTimeout(o.kz); o.kz = setTimeout(kaydet, 600);
-  konumYaz();
+  konumYaz(); planDenetle(k);
 }
 function konumYaz() {
-  const o = O, { k, yer: y } = o, kl = kalan(k);
-  o.konum.textContent = `Sayfa ${y.s} / ${k.n}`; o.kalan.textContent = kl && !k.bitti ? `${sure(kl)} kaldı` : '';
+  const o = O, { k, yer: y } = o, kl = kalan(k), pb = planBugun(k);
+  o.konum.textContent = `Sayfa ${y.s} / ${k.n}`; o.kalan.textContent = pb && !pb.gecti ? `Bugün ${pb.metin}` : kl && !k.bitti ? `${sure(kl)} kaldı` : '';
   o.kaydirac.value = y.s;
   o.taban.firstChild.textContent = `${y.s} / ${k.n}`;
   o.taban.lastChild.textContent = `%${Math.round((y.s - 1 + (y.oran || 0)) / k.n * 100)}`;
@@ -283,7 +352,7 @@ function sayac(o = O, bitir) {
   if (!o?.yer || (document.hidden && !ses.acik) || (s - (o.hareket || 0) > 150000 && !ses.acik)) return;
   const g = gunler[gun()] ||= { sn: 0, s: 0 }; g.sn += d; o.k.sure += d;
   if (o.ileri) { g.s += o.ileri; o.k.okunan += o.ileri; o.ileri = 0; }
-  yaz('gunler', gunler); if (!bitir) kaydet();
+  yaz('gunler', gunler); if (!bitir) { kaydet(); planDenetle(o.k); if (o.k.plan) konumYaz(); }
 }
 setInterval(sayac, 10000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { sayac(); if (O) kaydet(); } else { sonTik = Date.now(); if (O) O.hareket = sonTik; } });
