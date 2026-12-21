@@ -82,8 +82,7 @@ const kapakEl = (k, kurdele = true) => {
 };
 const yuzde = k => k.bitti ? 'Bitti' : k.oran > 0 ? `%${Math.max(1, Math.round(k.oran * 100))}` : 'Başlanmadı';
 function kalan(k) { // okuma hızına göre kalan süre (sn); az veri varsa null
-  if (!k.okunan || k.okunan < 4 || k.sure < 120) return null;
-  return k.sure / k.okunan * k.n * (1 - k.oran);
+  return k.hizS >= 3 ? k.hizSn / k.hizS * k.n * (1 - k.oran) : null;
 }
 // ---------- Okuma planı ----------
 // k.plan = { bit: 'YYYY-AA-GG', tur: 'sayfa' | 'dakika', bugun: { g, hedef, bas, basSn, ok } }
@@ -92,10 +91,20 @@ const tarih = g => { const [y, a, d] = g.split('-').map(Number); return new Date
 const gunEkle = n => { const d = new Date(); d.setDate(d.getDate() + n); return gun(d); };
 const gunKaldi = bit => Math.round((tarih(bit) - tarih(gun())) / 864e5) + 1; // bugün dahil
 const kalanSayfa = k => Math.max(1, Math.ceil(k.n * (1 - k.oran) - 1e-6));
-function sayfaSn(k) { // bir sayfa kaç saniye: önce bu kitap, sonra diğerleri, hiç veri yoksa 100
-  if (k.okunan >= 4 && k.sure >= 120) return Math.min(900, Math.max(10, k.sure / k.okunan));
-  const T = kitaplar.reduce((a, x) => x.okunan >= 4 ? [a[0] + x.sure, a[1] + x.okunan] : a, [0, 0]);
-  return T[1] >= 10 ? Math.min(900, Math.max(10, T[0] / T[1])) : 100;
+// Hız yalnızca gerçekten okunan sayfalardan ölçülür (bkz. hizOlc); çevirip geçilenler sayılmaz.
+// Önce bu kitap, sonra diğerleri, yeterli veri yoksa sayfa başına 100 saniye.
+function sayfaSn(k) {
+  if (k.hizS >= 3) return k.hizSn / k.hizS;
+  const T = kitaplar.reduce((a, x) => [a[0] + (x.hizSn || 0), a[1] + (x.hizS || 0)], [0, 0]);
+  return T[1] >= 5 ? T[0] / T[1] : 100;
+}
+const EN_AZ = 15, EN_COK = 600; // sn: bundan kısa kalınan sayfa okunmamış, uzun kalınan ara verilmiştir
+function hizOlc(o, s) {
+  const t = Date.now(), once = o.sayfaBas; if (once?.s === s) return;
+  o.sayfaBas = { s, t };
+  if (!once || s <= once.s || s - once.s > 3) return;
+  const d = (t - once.t) / 1000, b = d / (s - once.s);
+  if (b >= EN_AZ && b <= EN_COK) { o.k.hizSn = (o.k.hizSn || 0) + d; o.k.hizS = (o.k.hizS || 0) + s - once.s; }
 }
 const birim = p => p.tur === 'dakika' ? 'dk' : 'sayfa';
 function planBugun(k) {
@@ -152,6 +161,8 @@ function planSor(k, gecti) {
     h('button', { class: 'bosd', onclick: () => { karar = true; k.plan = null; kaydet(); tabakaKapat(); if (O) { if (O.yer) konumYaz(); } else rafCiz(); } }, 'Plansız oku')),
     { kapaninca: () => { if (!karar && (k.plan === undefined || gecti)) { k.plan = null; kaydet(); if (O?.yer) konumYaz(); } } });
 }
+// Eski sürüm çevrilip geçilen sayfaları da hıza katıyordu: o ölçüm atılır, dakika hedefi yeniden hesaplanır
+for (const k of kitaplar) if (k.hizS === undefined) { k.hizS = k.hizSn = 0; if (k.plan?.tur === 'dakika') delete k.plan.bugun; }
 // Eski sürümdeki bitirme tarihi plana dönüşür
 for (const k of kitaplar) if (k.hedefGun) { k.plan ??= { bit: k.hedefGun, tur: 'sayfa' }; delete k.hedefGun; }
 
@@ -328,7 +339,7 @@ function yerDegisti(y, bitti) {
   const o = O; if (!o) return; const { k } = o, once = o.yer?.s;
   o.yer = y; k.yer = { s: y.s, i: y.i, o: y.o, oran: y.oran };
   if (once && y.s > once && y.s - once <= 3) { o.ileri = (o.ileri || 0) + y.s - once; }
-  o.hareket = Date.now();
+  o.hareket = Date.now(); hizOlc(o, y.s);
   if (bitti && !k.bitti && k.n > 1) { k.bitti = true; k.oran = 1; bildir('Kitap bitti. Eline sağlık!'); }
   else if (!k.bitti) k.oran = Math.min(.99, (y.s - 1 + (y.oran || 0)) / k.n);
   clearTimeout(o.kz); o.kz = setTimeout(kaydet, 600);
@@ -355,7 +366,7 @@ function sayac(o = O, bitir) {
   yaz('gunler', gunler); if (!bitir) { kaydet(); planDenetle(o.k); if (o.k.plan) konumYaz(); }
 }
 setInterval(sayac, 10000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sayac(); if (O) kaydet(); } else { sonTik = Date.now(); if (O) O.hareket = sonTik; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sayac(); if (O) kaydet(); } else { sonTik = Date.now(); if (O) { O.hareket = sonTik; O.sayfaBas = null; } } });
 
 // ---------- Görünüm ----------
 function gorunumUygula() {
