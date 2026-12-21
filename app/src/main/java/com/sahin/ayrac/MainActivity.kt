@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -94,14 +95,14 @@ class MainActivity : Activity() {
         niyet(i)
     }
 
-    // Tema değişince Android eski pencereyi yeniden kullanır ve tam ekran ayarını unutur; tekrar uygula
-    override fun onResume() {
-        super.onResume()
-        kok.post {
-            if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-            kok.requestApplyInsets()
-        }
+    /** Tema değişince ekran yeniden kurulmaz: açık kitap yerinde kalır, renkler değişir. */
+    override fun onConfigurationChanged(y: Configuration) {
+        super.onConfigurationChanged(y)
+        web.setBackgroundColor(getColor(R.color.zemin))
+        gonder("koyu", koyuMu())
     }
+
+    private fun koyuMu() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     override fun onStop() {
         super.onStop()
@@ -390,6 +391,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun kabuk(j: String) = runOnUiThread { kabukUygula(JSONObject(j)) }
+
+        @JavascriptInterface
+        fun koyu(): Boolean = koyuMu()
 
         @JavascriptInterface
         fun paylas(t: String) = runOnUiThread {

@@ -289,10 +289,12 @@ function gorunumUygula() {
 }
 function kabukUygula() { // sistem çubukları, ekran ışığı, ses tuşları
   if (!A) return;
-  const okuyor = !!O, gizli = okuyor && OKU.classList.contains('gizli'), koyu = matchMedia('(prefers-color-scheme:dark)').matches;
+  const okuyor = !!O, gizli = okuyor && OKU.classList.contains('gizli'), koyu = 'koyu' in document.documentElement.dataset;
   A.kabuk(JSON.stringify({ okuyor, tamEkran: gizli, ustKoyuSimge: okuyor && !koyu, altKoyuSimge: !koyu, isik: okuyor ? ayar.isik : 0, sesTusu: okuyor && ayar.sesTusu && !ses.acik }));
 }
-matchMedia('(prefers-color-scheme:dark)').addEventListener('change', kabukUygula);
+const koyuYap = k => { document.documentElement.toggleAttribute('data-koyu', !!k); kabukUygula(); };
+dinle('koyu', koyuYap);
+const mq = matchMedia('(prefers-color-scheme:dark)'); if (!A) mq.addEventListener('change', () => koyuYap(mq.matches));
 function gorunumAc() {
   const o = O, kitapM = o.k.mod === 'kitap'; let bekle;
   const uygula = () => { gorunumUygula(); ayarYaz(); clearTimeout(bekle); bekle = setTimeout(() => o.g.yenidenDiz(), 60); };
@@ -486,6 +488,6 @@ dinle('surdur', () => { const k = kitaplar.find(x => x.id === oku('acik', '')); 
 // Ana ekrandaki widget'a dokunuldu
 dinle('devam', () => { const k = kitaplar.filter(x => x.son && !x.bitti).sort((a, b) => b.son - a.son)[0]; tabakaKapat(); if (k && O?.k !== k) kitapAc(k); });
 
-rafCiz(); kabukUygula();
+koyuYap(A ? A.koyu() : mq.matches); rafCiz();
 if (A) A.hazir();
 document.documentElement.dataset.hazir = '1';

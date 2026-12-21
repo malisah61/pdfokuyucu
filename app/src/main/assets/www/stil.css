@@ -4,7 +4,7 @@
 @font-face{font-family:"Source Sans";src:url(font/sourcesans.woff);font-weight:200 900}
 
 :root{--ust-pay:0px;--alt-pay:0px;--centik:0px;color-scheme:light;--zemin:#fff;--murekkep:#241626;--soluk:#6f6172;--cizgi:#e6dfe7;--alan:#f4f0f5;--cilt:#4a1f45;--cilt-yazi:#fff;--cilt-soluk:#d9c3d6;--kurdele:#d3224a;--ust:#fff}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--zemin:#1d141f;--murekkep:#f1e8f2;--soluk:#b3a2b5;--cizgi:#3b2c3e;--alan:#2a1e2d;--cilt:#4a1f45;--kurdele:#f0476c;--ust:#271b2a}}
+:root[data-koyu]{color-scheme:dark;--zemin:#1d141f;--murekkep:#f1e8f2;--soluk:#b3a2b5;--cizgi:#3b2c3e;--alan:#2a1e2d;--cilt:#4a1f45;--kurdele:#f0476c;--ust:#271b2a}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -36,7 +36,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .gunler{display:flex;gap:6px;align-items:end;height:46px;margin-left:auto}
 .gunler b{width:12px;background:var(--cizgi);border-radius:2px;min-height:4px;height:calc(var(--y)*46px)}
 .gunler b.az{background:var(--cilt)}.gunler b.tamam{background:var(--kurdele)}
-@media(prefers-color-scheme:dark){.gunler b.az{background:#8e5a88}}
+:root[data-koyu] .gunler b.az{background:#8e5a88}
 .suz{display:flex;gap:4px;padding:16px 16px 6px;align-items:center}
 .suz button{padding:10px 12px;border-radius:6px;color:var(--soluk);min-height:44px}
 .suz button[aria-pressed=true]{color:var(--murekkep);font-weight:650;background:var(--alan)}
