@@ -77,10 +77,14 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .kaydirma{position:absolute;inset:0;overflow:auto;touch-action:pan-x pan-y}
 .sayfa{position:relative;width:100%;margin-bottom:10px;background:color-mix(in srgb,var(--k-yazi) 6%,var(--k-zemin))}
 .sayfa canvas{display:block;width:100%;height:100%}
+.kaydirma.tek{overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+.tek .sayfalar{display:flex;height:100%}
+.tek .yuva{flex:0 0 100%;height:100%;overflow:auto;display:flex;scroll-snap-align:start;scroll-snap-stop:always;scrollbar-width:none}
+.tek .sayfa{margin:auto;flex:none}
 .sayfa-hata{padding:30px;text-align:center}
-[data-tema=kagit] canvas,[data-tema=gri] canvas{mix-blend-mode:multiply}
-[data-tema=gece] .sayfa canvas{filter:invert(.87) hue-rotate(180deg)}
-[data-tema=siyah] .sayfa canvas{filter:invert(1) hue-rotate(180deg) brightness(.75)}
+#oku:not([data-ozrenk])[data-tema=kagit] canvas,#oku:not([data-ozrenk])[data-tema=gri] canvas{mix-blend-mode:multiply}
+#oku:not([data-ozrenk])[data-tema=gece] .sayfa canvas{filter:invert(.87) hue-rotate(180deg)}
+#oku:not([data-ozrenk])[data-tema=siyah] .sayfa canvas{filter:invert(1) hue-rotate(180deg) brightness(.75)}
 [data-tema=gece] figure canvas,[data-tema=siyah] figure canvas{filter:brightness(.8)}
 .taban{position:absolute;inset:auto 0 0;height:30px;padding:0 20px;display:flex;justify-content:space-between;align-items:center;color:var(--k-soluk);font-size:13px;font-variant-numeric:tabular-nums}
 .kurdele{position:absolute;top:0;right:22px;width:16px;height:calc(44px + var(--centik));background:var(--kurdele);clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 8px),0 100%);transform:translateY(-100%);transition:transform .25s;z-index:2;pointer-events:none}

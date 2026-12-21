@@ -13,7 +13,7 @@ const YAZILAR = { Lora: 'Lora,serif', Bitter: 'Bitter,serif', 'Source Sans': '"S
 const TEMALAR = { beyaz: ['Beyaz', '#fff', '#1c1a1d'], kagit: ['Kâğıt', '#f3e6cc', '#3a2c1b'], gri: ['Gri', '#c9cdd0', '#1f2427'], gece: ['Gece', '#22252b', '#c6cad1'], siyah: ['Siyah', '#000', '#a8a8a8'] };
 const RENK = ['', '#ffcd3c', '#78cd82', '#6eb4ff', '#ff82a5'];
 
-const ayar = { tema: 'beyaz', yazi: 'Lora', boy: 20, satir: 1.55, kenar: 24, hiza: 'justify', isik: 0, sesTusu: true, kirp: true, hedef: 20, hiz: 1, ...oku('ayar', {}) };
+const ayar = { tema: 'beyaz', yazi: 'Lora', boy: 20, satir: 1.55, kenar: 24, hiza: 'justify', isik: 0, sesTusu: true, hedef: 20, hiz: 1, ...oku('ayar', {}) };
 let kitaplar = oku('kitaplar', []);
 const gunler = oku('gunler', {});
 const kaydet = () => yaz('kitaplar', kitaplar);
@@ -65,7 +65,7 @@ async function ekle({ id, ad, boyut, ac }) {
     if (y.length > 2 && !/^(admin|user|kullanıcı|pc|windows|casper|asus|hp|lenovo|acer|microsoft|unknown)/i.test(y)) k.yazar = y;
     const c = document.createElement('canvas');
     if (await resimCiz(doc, 1, c, null, 300)) { const u = c.toDataURL('image/jpeg', .78); yaz('kapak-' + id, u); kapaklar.set(id, u); }
-    k.yazili = await new Metin(pdfjs, doc).yaziliMi();
+    const m = new Metin(pdfjs, doc); k.yazili = await m.yaziliMi(); k.resimli = !k.yazili || await m.resimliMi();
   } catch (e) {
     await dosyaSil(id); rafCiz(); return bildir(hataMetni(e));
   } finally { pdfKapat(doc); }
@@ -219,11 +219,16 @@ async function kitapAc(k) {
     if (O !== o) return pdfKapat(o.doc);
     o.metin = new Metin(pdfjs, o.doc);
     if (k.yazili === undefined) k.yazili = await o.metin.yaziliMi();
-    k.mod ||= k.yazili ? 'kitap' : 'sayfa';
+    if (k.resimli === undefined) { // önceki sürümde eklenen kitaplar: bir kez yeniden bak
+      k.resimli = !k.yazili || await o.metin.resimliMi();
+      if (k.resimli) k.mod = 'sayfa';
+    }
+    k.mod ||= k.resimli ? 'sayfa' : 'kitap';
+    k.duzen ||= k.resimli ? 'tek' : 'akan';
+    k.kirp ??= !k.resimli; k.renk ??= !k.resimli;
     k.son = Date.now(); kaydet(); yaz('acik', k.id);
     await modKur(k.yer);
-    if (!k.yazili && !k.uyari) { k.uyari = 1; bildir('Bu kitap taranmış resimlerden oluşuyor, bu yüzden özgün sayfalarıyla açıldı.'); }
-    else if (!ayar.ipucu) { ayar.ipucu = 1; ayarYaz(); cubuklar(true); bildir('Sayfayı kenarlara dokunarak çevir. Menü için ortaya dokun.'); }
+    if (!ayar.ipucu) { ayar.ipucu = 1; ayarYaz(); cubuklar(true); bildir('Sayfayı kenarlara dokunarak çevir. Menü için ortaya dokun.'); }
   } catch (e) {
     if (O !== o) return;
     console.error(e); kitapKapat(); bildir(hataMetni(e));
@@ -233,7 +238,8 @@ async function modKur(yer) {
   const o = O; o.g?.kapat();
   const ort = { yerDegisti, orta: () => cubuklar(), cevrildi: () => { if (!OKU.classList.contains('gizli')) cubuklar(false); } };
   if (o.k.mod === 'kitap') o.g = new KitapModu(o.alan, o.metin, o.doc, { ...ort, secim: secimGoster, notlar: () => o.not.isaret });
-  else o.g = new SayfaModu(o.alan, o.doc, { ...ort, kirp: ayar.kirp });
+  else o.g = new SayfaModu(o.alan, o.doc, { ...ort, kirp: o.k.kirp, tek: o.k.duzen === 'tek' });
+  OKU.toggleAttribute('data-ozrenk', o.k.mod === 'sayfa' && !o.k.renk);
   o.modD.replaceChildren(simge(o.k.mod === 'kitap' ? 'sayfa' : 'yazi'), o.k.mod === 'kitap' ? 'Özgün sayfa' : 'Kitap modu');
   await o.g.git(yer);
 }
@@ -307,6 +313,7 @@ function gorunumAc() {
     return h('div', { class: 'ayar' }, h('label', {}, etiket, e), h('input', { type: 'range', min: a, max: b, step: adim, value: ayar[ad], 'aria-label': etiket, oninput: v => { ayar[ad] = +v.target.value; e.textContent = yazdir(ayar[ad]); f(); } }));
   };
   const acma = (ad, etiket, f) => h('label', { class: 'acma' }, h('span', {}, etiket), h('input', { type: 'checkbox', checked: ayar[ad], onchange: e => { ayar[ad] = e.target.checked; ayarYaz(); f?.(); } }));
+  const kitapAcma = (ad, etiket) => h('label', { class: 'acma' }, h('span', {}, etiket), h('input', { type: 'checkbox', checked: o.k[ad], onchange: e => { o.k[ad] = e.target.checked; kaydet(); modKur({ s: o.yer.s }); } }));
   cubuklar(false);
   tabaka('Görünüm', h('div', {},
     secenek('tema', Object.fromEntries(Object.entries(TEMALAR).map(([a, t]) => [a, t[0]])), 'Sayfa rengi', v => `background:${TEMALAR[v][1]};color:${TEMALAR[v][2]};font-size:14px`),
@@ -317,7 +324,11 @@ function gorunumAc() {
     kitapM && secenek('hiza', { justify: 'İki yana yasla', start: 'Sola yasla' }, 'Hizalama'),
     A && surgu('isik', 'Ekran ışığı', 0, 100, 1, v => v ? '%' + v : 'Telefon ayarı', () => { ayarYaz(); kabukUygula(); }),
     A && acma('sesTusu', 'Ses tuşlarıyla sayfa çevir', kabukUygula),
-    !kitapM && acma('kirp', 'Kenar boşluklarını kırp', () => modKur({ s: o.yer.s })),
+    !kitapM && h('div', { class: 'ayar' }, h('div', {}, 'Sayfa geçişi'), h('div', { class: 'secenek' }, [['tek', 'Sayfa sayfa'], ['akan', 'Aşağı kaydır']].map(([v, m]) => h('button', { 'aria-pressed': String(o.k.duzen === v), onclick: e => {
+      o.k.duzen = v; kaydet(); for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); modKur({ s: o.yer.s });
+    } }, m)))),
+    !kitapM && kitapAcma('renk', 'Sayfa rengini uygula'),
+    !kitapM && kitapAcma('kirp', 'Kenar boşluklarını kırp'),
     !kitapM && h('p', { class: 'acikla' }, 'Yazı boyu ve yazı tipi kitap modunda değişir. Bu modda iki parmakla yakınlaştırabilirsin.')));
 }
 

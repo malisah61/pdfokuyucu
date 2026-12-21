@@ -7,7 +7,7 @@ Telefonda PDF kitap okumak için Android uygulaması. Reklamsız, üyeliksiz, in
 ## Ne yapar
 
 - **Kitap modu:** PDF’in yazısını ekrana göre yeniden dizer. Tireyle bölünmüş kelimeleri birleştirir, sayfa numaralarını ve üst başlıkları atar, Türkçe heceler.
-- **Özgün sayfa:** PDF’i olduğu gibi gösterir, kenar boşluklarını kırpar. Taranmış kitaplar burada açılır.
+- **Özgün sayfa:** PDF’i olduğu gibi gösterir, kenar boşluklarını kırpar. Resimlerden oluşan PDF’ler (tarama, çizgi roman, dergi) kendiliğinden burada, sayfa sayfa ve kendi renkleriyle açılır.
 - Beş sayfa rengi, üç yazı tipi, yazı boyu, satır aralığı, kenar boşluğu ve ekran ışığı.
 - Ayraç, dört renk işaret, not, kitapta arama, TDK sözlüğü.
 - PDF’i WhatsApp, Drive ve diğer uygulamalara gönderme, istediğin klasöre kaydetme; notları PDF yapma.

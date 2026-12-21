@@ -157,6 +157,9 @@ export class Metin {
   // Metin sayfasının içindeki şekil/fotoğrafların yerini bulur
   async #resimler(p, harf) {
     if (harf < 25) return [];
+    return (await this.#resimKutulari(p)).filter(r => r.alan > .03 && r.alan < .8 && r.kutu[2] > 40 && r.kutu[3] > 30).slice(0, 6);
+  }
+  async #resimKutulari(p) {
     const sayfa = await this.doc.getPage(p), O = this.pdfjs.OPS;
     const vp = sayfa.getViewport({ scale: 1 });
     const op = await sayfa.getOperatorList();
@@ -173,10 +176,10 @@ export class Metin {
         const x = Math.max(0, Math.min(...X)), y = Math.max(0, Math.min(...Y));
         const g = Math.min(vp.width, Math.max(...X)) - x, u = Math.min(vp.height, Math.max(...Y)) - y;
         const alan = g * u / (vp.width * vp.height);
-        if (alan > .03 && alan < .8 && g > 40 && u > 30) S.push({ tur: 'resim', kutu: [x, y, g, u], oran: u / g, y });
+        if (g > 0 && u > 0) S.push({ tur: 'resim', kutu: [x, y, g, u], oran: u / g, y, alan });
       }
     });
-    return S.slice(0, 6);
+    return S;
   }
 
   #sayfaP(p) {
@@ -213,8 +216,16 @@ export class Metin {
   }
 
   // Kitap yazı mı, yoksa taranmış resim mi?
+  #ornek() { return new Set([.1, .2, .35, .5, .65, .8].map(k => Math.max(1, Math.ceil(this.n * k)))); }
+  // Sayfaları resimden oluşan PDF (tarama, çizgi roman, dergi, slayt). Arkasında gizli
+  // yazı katmanı olsa bile kendi sayfasıyla gösterilir.
+  async resimliMi() {
+    const p = this.#ornek(); let r = 0;
+    for (const q of p) if ((await this.#resimKutulari(q).catch(() => [])).reduce((a, x) => a + x.alan, 0) > .5) r++;
+    return r >= p.size * .5;
+  }
   async yaziliMi() {
-    const p = new Set([.1, .2, .35, .5, .65, .8].map(k => Math.max(1, Math.ceil(this.n * k))));
+    const p = this.#ornek();
     let dolu = 0;
     for (const q of p) { const s = await this.satirlar(q); if (s.L.reduce((a, l) => a + l.t.length, 0) > 80) dolu++; }
     return dolu >= Math.max(1, p.size * .34);
