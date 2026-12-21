@@ -425,7 +425,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun hazir() = runOnUiThread {
             hazir = true
-            gonder("pay", pay)
+            if (pay.length() > 0) gonder("pay", pay) else kok.requestApplyInsets()
             if (surdur && bekleyen.isEmpty()) gonder("surdur", true)
             surdur = false
             bekleyen.forEach { web.evaluateJavascript(it, null) }

@@ -35,6 +35,9 @@ class OkumaTesti {
             SystemClock.sleep(300)
         }
         resim("hata-$ad")
+        olc(this, "hata")
+        onActivity { a -> android.util.Log.i("AyracOlcu", "web ${a.web.width}x${a.web.height} ust ${(a.web.parent as android.view.View).height} odak ${a.hasWindowFocus()} gorunur ${a.web.isShown}") }
+        android.util.Log.i("AyracOlcu", js("JSON.stringify({gizli:document.hidden,oku:document.getElementById('oku').outerHTML.slice(0,900),olcu:[document.body.clientWidth,document.body.clientHeight]})"))
         throw AssertionError("$ad beklenirken süre doldu. Ekran: " + js("document.body.innerText.slice(0,400)"))
     }
 

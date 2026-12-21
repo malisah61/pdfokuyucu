@@ -479,7 +479,7 @@ window.KabukGeri = () => { // Android geri tuşu: true dönerse uygulama kapanma
 };
 
 // Durum çubuğu ve kamera çentiği payları (Android bildirir)
-dinle('pay', v => { const s = document.documentElement.style; s.setProperty('--ust-pay', v.ust + 'px'); s.setProperty('--alt-pay', v.alt + 'px'); s.setProperty('--centik', v.centik + 'px'); });
+dinle('pay', v => { if (![v.ust, v.alt, v.centik].every(Number.isFinite)) return; const s = document.documentElement.style; s.setProperty('--ust-pay', v.ust + 'px'); s.setProperty('--alt-pay', v.alt + 'px'); s.setProperty('--centik', v.centik + 'px'); });
 // Uygulama arka planda kapatıldıysa ya da tema değiştiyse açık kitaba dön
 dinle('surdur', () => { const k = kitaplar.find(x => x.id === oku('acik', '')); if (k && !O) kitapAc(k); });
 
