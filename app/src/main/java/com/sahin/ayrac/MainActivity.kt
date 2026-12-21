@@ -94,6 +94,15 @@ class MainActivity : Activity() {
         niyet(i)
     }
 
+    // Tema değişince Android eski pencereyi yeniden kullanır ve tam ekran ayarını unutur; tekrar uygula
+    override fun onResume() {
+        super.onResume()
+        kok.post {
+            if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+            kok.requestApplyInsets()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         isci.execute { DevamWidget.yenile(applicationContext) }
